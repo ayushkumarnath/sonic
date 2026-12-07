@@ -62,7 +62,7 @@ jobs:
         run: |
           release_ref="${{ inputs.source_ref || github.ref_name }}"
           version="${release_ref#v}"
-          app_version="$(python -c 'from sonic_player.settings import VERSION; print(VERSION)')"
+          app_version="$(python -c 'from src.settings import VERSION; print(VERSION)')"
           test "$version" = "$app_version"
           archive_root="sonic-${version}"
           mkdir -p "release/${archive_root}/dist"
