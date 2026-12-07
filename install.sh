@@ -11,11 +11,6 @@ if ! command -v node >/dev/null 2>&1 || ! command -v pnpm >/dev/null 2>&1; then
   printf "Error: Node.js 24+ and pnpm are required to build SONIC.\n" >&2
   exit 1
 fi
-NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
-if ((NODE_MAJOR < 24)); then
-  printf "Error: Node.js 24 or newer is required; found %s.\n" "$(node --version)" >&2
-  exit 1
-fi
 
 printf "Installing build dependencies...\n"
 if ! (cd "$SCRIPT_DIR" && pnpm install --frozen-lockfile); then

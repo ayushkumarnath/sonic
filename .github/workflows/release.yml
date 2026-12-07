@@ -23,16 +23,16 @@ jobs:
         with:
           ref: ${{ inputs.source_ref || github.ref }}
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.21.0
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -54,7 +54,7 @@ jobs:
           test "$version" = "$app_version"
           archive_root="sonic-${version}"
           mkdir -p "release/${archive_root}"
-          cp -R build.mjs dist src package.json pnpm-lock.yaml pnpm-workspace.yaml install.sh README.md "release/${archive_root}/"
+          cp -R dist src package.json pnpm-lock.yaml pnpm-workspace.yaml install.sh README.md "release/${archive_root}/"
           chmod 755 "release/${archive_root}/install.sh" "release/${archive_root}/dist/sonic.js"
           archive="sonic-${version}-linux-x86_64.tar.gz"
           tar -czf "release/${archive}" -C release "${archive_root}"

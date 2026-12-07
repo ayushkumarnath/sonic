@@ -26,19 +26,9 @@ export class Player {
   constructor(public options: PlayerOptions, public playlist: string[]) {}
 
   async run(): Promise<number> {
-    const ui = render(<PlayerScreen player={this} />, { alternateScreen: true, exitOnCtrlC: false });
-    const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"];
-    const stopOnSignal = (): void => {
-      this.shouldQuit = true;
-      void this.media.stop().finally(() => ui.unmount());
-    };
-    for (const signal of signals) process.on(signal, stopOnSignal);
-    try {
-      await ui.waitUntilExit();
-      await this.media.stop();
-    } finally {
-      for (const signal of signals) process.off(signal, stopOnSignal);
-    }
+    const ui = render(<PlayerScreen player={this} />, { alternateScreen: true });
+    await ui.waitUntilExit();
+    await this.media.stop();
     if (this.errorMessage) console.error(this.errorMessage);
     return 0;
   }
@@ -70,10 +60,6 @@ export class Player {
         this.finishTrack = resolve;
       });
       await this.media.finish();
-      if (this.media.startupError) {
-        this.errorMessage = `Could not start ffplay: ${this.media.startupError.message}`;
-        break;
-      }
       if (!this.navigationChanged && this.songIndex >= 0 && this.songIndex < this.playlist.length) this.selectNextSong();
       this.navigationChanged = false;
     }
@@ -90,8 +76,7 @@ export class Player {
   snapshot(): PlaybackSnapshot { return { songTitle: this.songTitle, playbackPositionMs: this.clock.positionMs(), mediaDurationMs: this.mediaDurationMs, paused: this.paused, loopEnabled: this.options.loopEnabled, renderTick: this.renderTick, firstRender: this.firstRender }; }
   selectNextSong(): void { this.songIndex = this.options.loopEnabled ? (this.songIndex + 1) % this.playlist.length : this.songIndex + 1; }
   selectPreviousSong(): void { this.songIndex = this.options.loopEnabled ? (this.songIndex - 1 + this.playlist.length) % this.playlist.length : this.songIndex - 1; }
-  async handleInput(input: string, key: { leftArrow?: boolean; rightArrow?: boolean; ctrl?: boolean }, quit: () => void): Promise<void> {
-    if (key.ctrl && input === "c") { this.shouldQuit = true; this.endTrack(); quit(); return; }
+  async handleInput(input: string, key: { leftArrow?: boolean; rightArrow?: boolean }, quit: () => void): Promise<void> {
     if (input === QUIT_KEY) { this.shouldQuit = true; this.endTrack(); quit(); return; }
     if (input === NEXT_SONG_KEY) { this.selectNextSong(); this.navigationChanged = true; this.endTrack(); return; }
     if (input === PREVIOUS_SONG_KEY) { this.selectPreviousSong(); this.navigationChanged = true; this.endTrack(); return; }
