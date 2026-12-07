@@ -14,7 +14,8 @@ export class PlaybackClock {
 
 export function formatMsToSeconds(ms: number): string {
   const seconds = Math.floor(ms / 1000);
-  return `${seconds}.${String(ms % 1000).padStart(3, "0")}`;
+  const remainingMs = ms - seconds * 1000;
+  return `${seconds}.${String(remainingMs).padStart(3, "0")}`;
 }
 
 export function formatMsToClock(ms: number): string {

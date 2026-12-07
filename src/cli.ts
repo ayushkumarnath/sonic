@@ -1,6 +1,5 @@
-import { constants, existsSync, lstatSync, readdirSync, statSync } from "node:fs";
-import { open, unlink } from "node:fs/promises";
-import { homedir } from "node:os";
+import { constants, existsSync, lstatSync, readdirSync, statSync, accessSync } from "node:fs";
+import { open, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { Player } from "./player.js";
 import { VERSION, PAUSE_KEY, NEXT_SONG_KEY, PREVIOUS_SONG_KEY, QUIT_KEY, SKIP_BACKWARD_KEY, SKIP_FORWARD_KEY, SKIP_LENGTH_MS } from "./settings.js";
@@ -34,7 +33,9 @@ export function parseArguments(args: string[]): PlayerOptions | null {
 export function checkDependencies(): void {
   for (const name of ["ffplay", "ffprobe"]) {
     const paths = (process.env.PATH ?? "").split(path.delimiter);
-    if (!paths.some((dir) => existsSync(path.join(dir, name)))) throw new CLIError(`dependency '${name}' not found. Please install FFmpeg.`);
+    if (!paths.some((dir) => {
+      try { accessSync(path.join(dir, name), constants.X_OK); return true; } catch { return false; }
+    })) throw new CLIError(`dependency '${name}' not found. Please install FFmpeg.`);
   }
 }
 
@@ -64,12 +65,30 @@ async function withInstanceLock<T>(run: () => Promise<T>): Promise<T> {
   try {
     const stat = existsSync(lockPath) ? lstatSync(lockPath) : null;
     if (stat?.isSymbolicLink()) throw new CLIError("could not acquire instance lock: refusing symbolic link");
-    try { handle = await open(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new CLIError("another SONIC instance is already running"); throw error; }
+    try {
+      handle = await open(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+      await handle.writeFile(String(process.pid));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const existingPid = Number((await readFile(lockPath, "utf8")).trim());
+      if (Number.isSafeInteger(existingPid) && existingPid > 0) {
+        try { process.kill(existingPid, 0); throw new CLIError("another SONIC instance is already running"); }
+        catch (checkError) {
+          if (checkError instanceof CLIError) throw checkError;
+          if ((checkError as NodeJS.ErrnoException).code !== "ESRCH") throw checkError;
+        }
+        await unlink(lockPath);
+        return withInstanceLock(run);
+      }
+      throw new CLIError("another SONIC instance is already running");
+    }
     return await run();
   } finally {
     await handle?.close();
-    if (handle) await unlink(lockPath).catch(() => undefined);
+    if (handle) {
+      const ownerPid = Number((await readFile(lockPath, "utf8").catch(() => "")).trim());
+      if (ownerPid === process.pid) await unlink(lockPath).catch(() => undefined);
+    }
   }
 }
 
