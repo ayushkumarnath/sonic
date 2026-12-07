@@ -1,6 +1,6 @@
 """Shared application constants."""
 
-VERSION = "2.4.1"
+VERSION = "2.4.0"
 
 ESC = "\033"
 RESET = f"{ESC}[0m"
