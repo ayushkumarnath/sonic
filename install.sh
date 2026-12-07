@@ -3,24 +3,41 @@
 set -u
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SRC_BINARY="$SCRIPT_DIR/dist/sonic.js"
+SRC_BINARY="$SCRIPT_DIR/dist/sonic"
 TARGET_DIR="${HOME:?HOME must be set}/.local/bin"
 TARGET_BINARY="$TARGET_DIR/sonic"
 
-if ! command -v node >/dev/null 2>&1 || ! command -v pnpm >/dev/null 2>&1; then
-  printf "Error: Node.js 24+ and pnpm are required to build SONIC.\n" >&2
+PYTHON="${PYTHON:-python3}"
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+  printf "Error: Python executable '%s' was not found. Install Python 3 to build SONIC.\n" "$PYTHON" >&2
   exit 1
 fi
 
-printf "Installing build dependencies...\n"
-if ! (cd "$SCRIPT_DIR" && pnpm install --frozen-lockfile); then
-  printf "Error: could not install build dependencies.\n" >&2
+printf "Preparing the build environment...\n"
+BUILD_PYTHON="$SCRIPT_DIR/build/venv/bin/python"
+if ! "$PYTHON" -m venv "$SCRIPT_DIR/build/venv"; then
+  printf "Error: could not create the build environment. Install Python 3 venv support and try again.\n" >&2
+  exit 1
+fi
+if ! "$BUILD_PYTHON" -m pip install -r "$SCRIPT_DIR/requirements-build.txt"; then
+  printf "Error: could not install build dependencies. Check your network connection and try again.\n" >&2
   exit 1
 fi
 
-printf "Building SONIC...\n"
-if ! (cd "$SCRIPT_DIR" && pnpm build); then
-  printf "Error: SONIC build failed.\n" >&2
+printf "Removing previous SONIC build artifacts...\n"
+if ! rm -rf -- "$SRC_BINARY" "$SCRIPT_DIR/build/work" "$SCRIPT_DIR/build/sonic.spec"; then
+  printf "Error: could not remove previous build artifacts.\n" >&2
+  exit 1
+fi
+
+printf "Building SONIC from source...\n"
+if ! "$BUILD_PYTHON" -m PyInstaller \
+  --clean --noconfirm --onefile --name sonic \
+  --specpath "$SCRIPT_DIR/build" \
+  --workpath "$SCRIPT_DIR/build/work" \
+  --distpath "$SCRIPT_DIR/dist" \
+  "$SCRIPT_DIR/sonic.py"; then
+  printf "Error: SONIC build failed. See the build output above.\n" >&2
   exit 1
 fi
 if [[ ! -f "$SRC_BINARY" || ! -x "$SRC_BINARY" ]]; then

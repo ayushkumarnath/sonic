@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "esModuleInterop": true, "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true, "noEmit": true, "jsx": "react-jsx",
-    "types": ["node"]
-  },
-  "include": ["sonic.ts", "src/**/*.ts", "tests/**/*.ts"]
-}
