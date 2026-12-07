@@ -40,7 +40,9 @@ export function TerminalUI({ snapshot }: { snapshot: PlaybackSnapshot }): React.
       {spectrumRows.map((line, index) => <Text key={index} color="green">{line}</Text>)}
       <Text color="green">{"-".repeat(30)}</Text>
     </Box>}
-    <Text>[Now playing]: {title}</Text>
+    <Box marginTop={1}>
+      <Text>[Now playing]: {title}</Text>
+    </Box>
     <Box marginTop={1}>
       <Text>{controlBar}</Text>
     </Box>
