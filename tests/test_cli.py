@@ -92,7 +92,7 @@ class ValidationAndPlaylistTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(main(["--version"]), 0)
             lock.assert_not_called()
-        self.assertEqual(stdout.getvalue(), "SONIC v2.4.0\n")
+        self.assertEqual(stdout.getvalue(), "SONIC v2.4.1\n")
 
     def test_main_reports_cli_error_and_returns_one(self):
         stderr = io.StringIO()
