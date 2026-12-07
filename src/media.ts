@@ -18,35 +18,15 @@ export class MediaBackend {
     args.push(song);
     this.process = spawn("ffplay", args, { stdio: "ignore" });
   }
-  isRunning(): boolean { return this.process !== null && this.process.exitCode === null && this.process.signalCode === null; }
-  pause(): void {
-    if (!this.isRunning() || !this.process?.pid) return;
-    try { process.kill(this.process.pid, "SIGSTOP"); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
-  }
+  isRunning(): boolean { return this.process !== null && this.process.exitCode === null && !this.process.killed; }
+  pause(): void { if (this.isRunning() && this.process?.pid) process.kill(this.process.pid, "SIGSTOP"); }
   async stop(): Promise<void> {
     const child = this.process;
     this.process = null;
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
-    if (child.pid) {
-      try { process.kill(child.pid, "SIGCONT"); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-      }
-    }
-    try { child.kill("SIGTERM"); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
-    await new Promise<void>((resolve) => {
-      const timeout = setTimeout(() => {
-        child.kill("SIGKILL");
-        resolve();
-      }, MediaBackend.STOP_TIMEOUT_MS);
-      child.once("exit", () => {
-        clearTimeout(timeout);
-        resolve();
-      });
-    });
+    if (!child || child.exitCode !== null) return;
+    if (child.pid) { try { process.kill(child.pid, "SIGCONT"); child.kill("SIGTERM"); } catch { /* process already exited */ } }
+    await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, MediaBackend.STOP_TIMEOUT_MS))]);
+    if (child.exitCode === null) child.kill("SIGKILL");
   }
   async finish(): Promise<void> { await this.stop(); }
 }

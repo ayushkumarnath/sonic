@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { render, useApp, useInput } from "ink";
 import path from "node:path";
 import { MediaBackend } from "./media.js";
@@ -18,8 +18,6 @@ export class Player {
   zeroDurationTracks = 0;
   errorMessage: string | null = null;
   private shouldQuit = false;
-  private restartingMedia = false;
-  private trackTimer: ReturnType<typeof setInterval> | null = null;
   clock = new PlaybackClock();
   media = new MediaBackend();
 
@@ -50,13 +48,8 @@ export class Player {
           this.renderTick = (this.renderTick % 10) + 1;
           if (this.firstRender) this.firstRender = false;
           onUpdate();
-          if (!this.restartingMedia && !this.media.isRunning()) {
-            clearInterval(timer);
-            this.trackTimer = null;
-            resolve();
-          }
+          if (!this.media.isRunning()) { clearInterval(timer); resolve(); }
         }, 100);
-        this.trackTimer = timer;
         this.finishTrack = resolve;
       });
       await this.media.finish();
@@ -67,12 +60,7 @@ export class Player {
   }
   private finishTrack: (() => void) | null = null;
   private navigationChanged = false;
-  private endTrack(): void {
-    if (this.trackTimer) clearInterval(this.trackTimer);
-    this.trackTimer = null;
-    this.finishTrack?.();
-    this.finishTrack = null;
-  }
+  private endTrack(): void { this.finishTrack?.(); this.finishTrack = null; }
   snapshot(): PlaybackSnapshot { return { songTitle: this.songTitle, playbackPositionMs: this.clock.positionMs(), mediaDurationMs: this.mediaDurationMs, paused: this.paused, loopEnabled: this.options.loopEnabled, renderTick: this.renderTick, firstRender: this.firstRender }; }
   selectNextSong(): void { this.songIndex = this.options.loopEnabled ? (this.songIndex + 1) % this.playlist.length : this.songIndex + 1; }
   selectPreviousSong(): void { this.songIndex = this.options.loopEnabled ? (this.songIndex - 1 + this.playlist.length) % this.playlist.length : this.songIndex - 1; }
@@ -82,15 +70,7 @@ export class Player {
     if (input === PREVIOUS_SONG_KEY) { this.selectPreviousSong(); this.navigationChanged = true; this.endTrack(); return; }
     if (input === PAUSE_KEY || input === SPACE_KEY) {
       if (!this.paused) { this.clock.commit(); this.media.pause(); this.paused = true; }
-      else {
-        this.restartingMedia = true;
-        try {
-          await this.media.stop();
-          this.media.start(this.song, formatMsToSeconds(this.clock.totalDurationMs));
-          this.paused = false;
-          this.clock.startSegment();
-        } finally { this.restartingMedia = false; }
-      }
+      else { await this.media.stop(); this.media.start(this.song, formatMsToSeconds(this.clock.totalDurationMs)); this.paused = false; this.clock.startSegment(); }
     }
     if (input === SKIP_FORWARD_KEY || key.rightArrow) await this.seek(SKIP_LENGTH_MS);
     if (input === SKIP_BACKWARD_KEY || key.leftArrow) await this.seek(-SKIP_LENGTH_MS);
@@ -98,14 +78,7 @@ export class Player {
   private async seek(offsetMs: number): Promise<void> {
     if (!this.paused) this.clock.commit();
     if (offsetMs > 0) this.clock.seekForward(offsetMs); else this.clock.seekBackward(-offsetMs);
-    if (!this.paused) {
-      this.restartingMedia = true;
-      try {
-        await this.media.stop();
-        this.media.start(this.song, formatMsToSeconds(this.clock.totalDurationMs));
-        this.clock.startSegment();
-      } finally { this.restartingMedia = false; }
-    }
+    if (!this.paused) { await this.media.stop(); this.media.start(this.song, formatMsToSeconds(this.clock.totalDurationMs)); this.clock.startSegment(); }
   }
 }
 
@@ -113,16 +86,7 @@ function PlayerScreen({ player }: { player: Player }): React.JSX.Element {
   const { exit } = useApp();
   const [snapshot, setSnapshot] = useState(player.snapshot());
   const [done, setDone] = useState(false);
-  const inputQueue = useRef<Promise<void>>(Promise.resolve());
-  useInput((input, key) => {
-    inputQueue.current = inputQueue.current.then(async () => {
-      await player.handleInput(input, key, () => setDone(true));
-      setSnapshot(player.snapshot());
-    }).catch((error: unknown) => {
-      player.errorMessage = `Playback failed: ${error instanceof Error ? error.message : String(error)}`;
-      setDone(true);
-    });
-  });
+  useInput((input, key) => { void player.handleInput(input, key, () => setDone(true)).then(() => setSnapshot(player.snapshot())); });
   useEffect(() => { void player.playPlaylist(() => setSnapshot(player.snapshot()), () => setDone(true)); }, [player]);
   useEffect(() => { if (done) exit(); }, [done, exit]);
   return <TerminalUI snapshot={snapshot} />;
