@@ -1,0 +1,17 @@
+{
+  "name": "sonic-player",
+  "version": "2.5.0",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "type": "module",
+  "bin": { "sonic": "dist/sonic.js" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx sonic.ts"
+  },
+  "engines": { "node": ">=24" },
+  "dependencies": { "ink": "8.0.0", "react": "19.3.1", "react-devtools-core": "8.0.0" },
+  "devDependencies": { "@types/node": "26.6.11", "@types/react": "19.3.3", "esbuild": "0.28.2", "tsx": "4.23.15", "typescript": "7.0.2" }
+}

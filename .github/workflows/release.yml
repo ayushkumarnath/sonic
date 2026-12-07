@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "Tag to build and publish (for example, v2.4.0)"
+        description: "Tag to build and publish (for example, v2.5.0)"
         required: true
         type: string
 
@@ -23,54 +23,39 @@ jobs:
         with:
           ref: ${{ inputs.source_ref || github.ref }}
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.14"
+          node-version: 24
+          cache: pnpm
 
-      - name: Run tests
-        run: python -m unittest discover -s tests -v
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
 
-      - name: Build executable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run checks and build
         run: |
-          docker run --rm \
-            --volume "$GITHUB_WORKSPACE:/workspace" \
-            --workdir /workspace \
-            ubuntu:22.04 \
-            bash -euc '
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install --yes \
-                python3 python3-pip python3-venv ffmpeg
-              python3 -m venv build/python310
-              build/python310/bin/python -m pip install -r requirements-build.txt
-              build/python310/bin/python -m PyInstaller \
-                --clean --noconfirm --onefile --name sonic \
-                --specpath build --workpath build/work --distpath dist sonic.py
-              ./dist/sonic --help
-              ./dist/sonic --version
-              set +e
-              ./dist/sonic /definitely/not/a/song.mp3 \
-                >build/smoke.stdout 2>build/smoke.stderr
-              status=$?
-              set -e
-              test "$status" -eq 1
-              grep -q "invalid file" build/smoke.stderr
-            '
+          pnpm test
+          pnpm typecheck
+          pnpm build
+          ./dist/sonic.js --help
+          ./dist/sonic.js --version
 
       - name: Package release archive
         id: package
         run: |
           release_ref="${{ inputs.source_ref || github.ref_name }}"
           version="${release_ref#v}"
-          app_version="$(python -c 'from sonic_player.settings import VERSION; print(VERSION)')"
+          app_version="$(node -p "require('./package.json').version")"
           test "$version" = "$app_version"
           archive_root="sonic-${version}"
-          mkdir -p "release/${archive_root}/dist"
-          cp ./dist/sonic "release/${archive_root}/dist/sonic"
-          cp ./sonic.py ./requirements-build.txt "release/${archive_root}/"
-          cp -R ./sonic_player "release/${archive_root}/"
-          cp ./install.sh ./README.md "release/${archive_root}/"
-          chmod 755 "release/${archive_root}/install.sh"
+          mkdir -p "release/${archive_root}"
+          cp -R dist src package.json pnpm-lock.yaml pnpm-workspace.yaml install.sh README.md "release/${archive_root}/"
+          chmod 755 "release/${archive_root}/install.sh" "release/${archive_root}/dist/sonic.js"
           archive="sonic-${version}-linux-x86_64.tar.gz"
           tar -czf "release/${archive}" -C release "${archive_root}"
           sha256sum "release/${archive}" > "release/${archive}.sha256"
