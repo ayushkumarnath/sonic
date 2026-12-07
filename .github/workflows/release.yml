@@ -68,7 +68,7 @@ jobs:
           mkdir -p "release/${archive_root}/dist"
           cp ./dist/sonic "release/${archive_root}/dist/sonic"
           cp ./sonic.py ./requirements-build.txt "release/${archive_root}/"
-          cp -R ./sonic_player "release/${archive_root}/"
+          cp -R ./src "release/${archive_root}/"
           cp ./install.sh ./README.md "release/${archive_root}/"
           chmod 755 "release/${archive_root}/install.sh"
           archive="sonic-${version}-linux-x86_64.tar.gz"
